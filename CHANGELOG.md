@@ -4,6 +4,12 @@ Sinh từ commit log bằng [git-cliff](https://git-cliff.org). Mục nào nằm
 loại (type) của commit quyết định — tức quyết định lúc VIẾT commit, không phải lúc cắt
 release. Quy ước được `scripts/check-commit-msg.sh` chặn ngay ở hook commit-msg.
 
+## [0.12.2](https://github.com/aislopware/slop-shot/compare/v0.12.1...v0.12.2) — 2026-12-21
+
+### Bug fixes
+
+- Draw selection lines in thin black or white by backdrop ([`fe33c7b`](https://github.com/aislopware/slop-shot/commit/fe33c7b7d7dbd972aa3a5d34a70755f9850c967b))
+
 ## [0.12.1](https://github.com/aislopware/slop-shot/compare/v0.12.0...v0.12.1) — 2026-11-20
 
 ### Bug fixes
