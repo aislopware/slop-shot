@@ -39,8 +39,17 @@ final class FrozenBackdropView: NSView {
 // ─────────────────────────────────────────────────────────────────────────
 @MainActor
 final class SelectionModel: ObservableObject {
-    @Published var currentRect: CGRect = .zero
+    @Published var currentRect: CGRect = .zero {
+        didSet {
+            guard let backdrop, !currentRect.isEmpty else { return }
+            let dark = OverlayInk.isDark(on: backdrop.colors(justInside: currentRect), current: darkHandles)
+            if dark != darkHandles { darkHandles = dark }
+        }
+    }
     @Published var hover: SnapTarget?
+    /// Tay nắm vẽ đen thay vì trắng (nền trong khung quá sáng).
+    @Published private(set) var darkHandles = false
+    @Published var backdrop: BackdropSampler?           // nil = chưa dựng xong / không có ảnh đóng băng
     @Published var cursor: CGPoint = .zero
     @Published var dragging = false
     /// Con trỏ đang ở màn này. Có nhiều màn thì chỉ màn có con trỏ hiện chữ thập
@@ -69,6 +78,27 @@ final class SelectionModel: ObservableObject {
     var confirmIcon = "camera.fill"
 
     enum ActionButton { case confirm, cancel }
+
+    /// Trắng hay đen cho nét vẽ nằm ngoài vùng chọn (nền đã bị phủ tối).
+    func ink(under lines: [(from: CGPoint, to: CGPoint)]) -> Color {
+        guard let backdrop else { return .white }
+        return OverlayInk.isDark(on: backdrop.colors(along: lines, dimmed: true)) ? .black : .white
+    }
+
+    /// Các đoạn gióng ở cạnh vừa bị hút, đi từ góc khung ra phía ngoài.
+    func guideLines(around rect: CGRect, in bounds: CGRect = .infinite) -> [(from: CGPoint, to: CGPoint)] {
+        let ext: CGFloat = 130
+        var out: [(from: CGPoint, to: CGPoint)] = []
+        for x in guideXs {
+            out.append((CGPoint(x: x, y: rect.minY), CGPoint(x: x, y: max(0, rect.minY - ext))))
+            out.append((CGPoint(x: x, y: rect.maxY), CGPoint(x: x, y: min(bounds.maxY, rect.maxY + ext))))
+        }
+        for y in guideYs {
+            out.append((CGPoint(x: rect.minX, y: y), CGPoint(x: max(0, rect.minX - ext), y: y)))
+            out.append((CGPoint(x: rect.maxX, y: y), CGPoint(x: min(bounds.maxX, rect.maxX + ext), y: y)))
+        }
+        return out
+    }
 
     static let barHeight: CGFloat = 32
     private static let barFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
@@ -187,8 +217,8 @@ struct SelectionOverlay: View {
         var dim = Path(bounds)
         if let hole { dim.addRect(hole) }
         ctx.fill(dim,
-                 with: .color(Color(.sRGB, red: 0.02, green: 0.02, blue: 0.04,
-                                    opacity: model.frozen == nil ? 0.34 : OverlayChrome.dimAlpha)),
+                 with: .color(Color(cgColor: OverlayChrome.dimColor)
+                    .opacity(model.frozen == nil ? 0.34 : OverlayChrome.dimAlpha)),
                  style: FillStyle(eoFill: true))
 
         if !model.currentRect.isEmpty {
@@ -198,9 +228,12 @@ struct SelectionOverlay: View {
             drawHandles(&ctx, r)
         } else if let hover = model.hover {
             // Chưa kéo: khoanh sẵn item dưới con trỏ, bấm 1 phát là chụp đúng nó.
-            ctx.fill(Path(hover.rect), with: .color(Color(nsColor: .controlAccentColor).opacity(0.12)))
-            ctx.stroke(Path(hover.rect.insetBy(dx: -1, dy: -1)),
-                       with: .color(Color(nsColor: .controlAccentColor)), lineWidth: 2)
+            // Xét nền BÊN TRONG item: ngoài đã phủ tối nên mép ngoài tự tách rồi, chỗ
+            // dễ chìm là viền trắng dính liền với item trắng.
+            let dark = model.backdrop.map { OverlayInk.isDark(on: $0.colors(justInside: hover.rect)) } ?? false
+            let ink: Color = dark ? .black : .white
+            ctx.fill(Path(hover.rect), with: .color(ink.opacity(0.08)))
+            ctx.stroke(Path(hover.rect.insetBy(dx: -0.5, dy: -0.5)), with: .color(ink), lineWidth: 1)
         } else if model.pointerInside {
             drawCrosshair(&ctx, in: bounds)
         }
@@ -218,7 +251,7 @@ struct SelectionOverlay: View {
     /// Tay nắm kiểu ngoặc góc (⌐ ¬ L ⌐) + thanh nhỏ giữa cạnh, vẽ NẰM TRONG khung
     /// nên không che nội dung xung quanh. Gọn và hiện đại hơn 8 chấm tròn.
     private func drawHandles(_ ctx: inout GraphicsContext, _ rect: CGRect) {
-        let t: CGFloat = 3                                       // độ dày
+        let t: CGFloat = 1                                       // độ dày
         let arm = min(22, max(8, min(rect.width, rect.height) / 3))
         guard rect.width > t * 2, rect.height > t * 2 else { return }
 
@@ -246,45 +279,28 @@ struct SelectionOverlay: View {
             bars.append(CGRect(x: rect.maxX - t, y: rect.midY - bar / 2, width: t, height: bar))
         }
 
-        // Viền tối bao quanh trước, rồi mới tô trắng lên: nếu không, tay nắm trắng
-        // nằm trên nền sáng (thanh công cụ, trang web nền trắng…) là mất hút.
-        var halo = Path()
         var fill = Path()
-        for b in bars {
-            halo.addRoundedRect(in: b.insetBy(dx: -1, dy: -1),
-                                cornerSize: CGSize(width: 2, height: 2))
-            fill.addRoundedRect(in: b, cornerSize: CGSize(width: 1.5, height: 1.5))
-        }
-        ctx.fill(halo, with: .color(.black.opacity(0.4)))
-        ctx.fill(fill, with: .color(.white))
+        for b in bars { fill.addRect(b) }
+        ctx.fill(fill, with: .color(model.darkHandles ? .black : .white))
     }
 
     /// Đường gióng ở cạnh vừa bị hút. Chỉ kéo dài ra 2 phía NGOÀI khung (không
     /// cắt ngang vùng chọn) và mờ dần ở đầu mút — đỡ rối hơn kẻ hết màn hình.
     private func drawGuides(_ ctx: inout GraphicsContext, around rect: CGRect, in bounds: CGRect) {
-        guard !model.guideXs.isEmpty || !model.guideYs.isEmpty else { return }
-        let ext: CGFloat = 130
-        let stops = Gradient(colors: [OverlayChrome.guide.opacity(0.85),
-                                      OverlayChrome.guide.opacity(0)])
-
-        func fade(_ from: CGPoint, _ to: CGPoint) {
-            let horizontal = abs(to.x - from.x) > abs(to.y - from.y)
-            let thickness: CGFloat = 1
-            let r = horizontal
-                ? CGRect(x: min(from.x, to.x), y: from.y - thickness / 2,
-                         width: abs(to.x - from.x), height: thickness)
-                : CGRect(x: from.x - thickness / 2, y: min(from.y, to.y),
-                         width: thickness, height: abs(to.y - from.y))
-            ctx.fill(Path(r), with: .linearGradient(stops, startPoint: from, endPoint: to))
+        // Đậm nguyên ở đoạn sát góc rồi mới mờ dần.
+        func fadeOut(_ color: Color) -> Gradient {
+            Gradient(stops: [.init(color: color, location: 0), .init(color: color, location: 0.35),
+                             .init(color: color.opacity(0), location: 1)])
         }
-
-        for x in model.guideXs {
-            fade(CGPoint(x: x, y: rect.minY), CGPoint(x: x, y: max(0, rect.minY - ext)))
-            fade(CGPoint(x: x, y: rect.maxY), CGPoint(x: x, y: min(bounds.maxY, rect.maxY + ext)))
+        func fade(_ from: CGPoint, _ to: CGPoint, _ color: Color, width: CGFloat) {
+            let r = CGRect(x: min(from.x, to.x), y: min(from.y, to.y),
+                           width: abs(to.x - from.x), height: abs(to.y - from.y))
+                .insetBy(dx: from.x == to.x ? -width / 2 : 0, dy: from.y == to.y ? -width / 2 : 0)
+            ctx.fill(Path(r), with: .linearGradient(fadeOut(color), startPoint: from, endPoint: to))
         }
-        for y in model.guideYs {
-            fade(CGPoint(x: rect.minX, y: y), CGPoint(x: max(0, rect.minX - ext), y: y))
-            fade(CGPoint(x: rect.maxX, y: y), CGPoint(x: min(bounds.maxX, rect.maxX + ext), y: y))
+        // Mỗi đoạn tự chọn trắng/đen theo nền của riêng nó.
+        for l in model.guideLines(around: rect, in: bounds) {
+            fade(l.from, l.to, model.ink(under: [l]), width: 1)
         }
     }
 
@@ -308,14 +324,14 @@ struct SelectionOverlay: View {
         if model.inlineEditing {
             EmptyView()
         } else if !model.currentRect.isEmpty {
-            chip(sizeText(of: model.currentRect), for: model.currentRect, accent: false, in: bounds)
+            chip(sizeText(of: model.currentRect), for: model.currentRect, in: bounds)
         } else if let hover = model.hover {
             let kind = hover.isWindow ? "Window" : "Item"
-            chip("\(kind)   \(sizeText(of: hover.rect))", for: hover.rect, accent: true, in: bounds)
+            chip("\(kind)   \(sizeText(of: hover.rect))", for: hover.rect, in: bounds)
         }
     }
 
-    private func chip(_ text: String, for rect: CGRect, accent: Bool, in bounds: CGRect) -> some View {
+    private func chip(_ text: String, for rect: CGRect, in bounds: CGRect) -> some View {
         let size = OverlayChrome.chipSize(text)
         var origin = CGPoint(x: rect.minX, y: rect.minY - size.height - 8)
         if origin.y < 6 {
@@ -323,7 +339,7 @@ struct SelectionOverlay: View {
             if origin.y + size.height > bounds.maxY - 6 { origin.y = rect.minY + 8 }
         }
         origin.x = max(6, min(origin.x, bounds.maxX - size.width - 6))
-        return ChipView(text: text, accent: accent)
+        return ChipView(text: text)
             .position(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
     }
 
@@ -1142,6 +1158,7 @@ final class RegionSelectionController {
         model.pointerInside = hasPointer
 
         view.snap = nil
+        model.backdrop = nil
         // Lấy danh sách cửa sổ TRƯỚC khi overlay hiện lên (khỏi dính chính mình).
         if model.snapEnabled {
             view.windows = WindowSnapper.snapshot(on: screen)
@@ -1157,11 +1174,18 @@ final class RegionSelectionController {
         if let frozen, model.snapEnabled {
             let scale = CGFloat(frozen.width) / max(size.width, 1)
             Task { [weak view] in
+                // Chạy song song để màu không làm chậm phần bắt dính.
+                let sampling = Task.detached(priority: .userInitiated) {
+                    BackdropSampler(frozen, scale: scale)
+                }
                 let engine = await Task.detached(priority: .userInitiated) {
                     SnapEngine.build(from: frozen, scale: scale)
                 }.value
+                let backdrop = await sampling.value
                 // Ảnh đã đổi (vuốt desktop) trong lúc dựng → bỏ kết quả cũ.
-                if pane.frozen === frozen { view?.snap = engine }
+                guard pane.frozen === frozen else { return }
+                pane.model.backdrop = backdrop     // trước `snap`: gán snap là dò lại khung ngay
+                view?.snap = engine
             }
         }
     }

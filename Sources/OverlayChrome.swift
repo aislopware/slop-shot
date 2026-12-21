@@ -10,9 +10,9 @@ import SwiftUI
 enum OverlayChrome {
 
     static let dimAlpha: CGFloat = 0.42
+    static let dimColor = CGColor(srgbRed: 0.02, green: 0.02, blue: 0.04, alpha: 1)
     static let chipFill = Color(.sRGB, red: 0.08, green: 0.09, blue: 0.11, opacity: 0.92)
     static let chipEdge = Color.white.opacity(0.14)
-    static let guide    = Color(.sRGB, red: 0.24, green: 0.86, blue: 0.79, opacity: 1)
     static let radius = Theme.Radius.control
 
     /// Đóng lớp phủ: mờ dần (huỷ) hoặc tắt ngay (đã chọn xong).
@@ -103,7 +103,6 @@ enum OverlayChrome {
 struct ChipView: View {
     let text: String
     var fontSize: CGFloat = 12
-    var accent = false
     var swatch: Color?
 
     var body: some View {
@@ -121,7 +120,7 @@ struct ChipView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
-        .background(accent ? Color(nsColor: .controlAccentColor).opacity(0.95) : OverlayChrome.chipFill,
+        .background(OverlayChrome.chipFill,
                     in: RoundedRectangle(cornerRadius: OverlayChrome.radius))
         .overlay(RoundedRectangle(cornerRadius: OverlayChrome.radius)
             .stroke(OverlayChrome.chipEdge, lineWidth: 1))
