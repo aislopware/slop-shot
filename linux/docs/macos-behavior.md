@@ -255,7 +255,7 @@ There is **no** window-capture mode and **no** "capture previous area" mode. (Wi
 4. Remember as "last image"/"last file" (enables menu items).
 5. If "Show preview thumbnail" (default on): show the preview card **immediately** (section 4.4).
 6. In background: encode **PNG** (always PNG, regardless of the format setting) and write to the temp file; on failure delete it.
-7. Then, if "Also copy to clipboard" (default **on**) or the action forced a copy: clipboard = **image + file URL** of the temp PNG (image only if the write failed).
+7. Then, if "Copy to clipboard automatically" (default **off**) or the action forced a copy: clipboard = **image + file URL** of the temp PNG (image only if the write failed).
 8. Add a history entry (kind image, subtitle e.g. `1440×900px`), with thumbnail and background OCR indexing.
 
 **Nothing is written to the save folder automatically.** Files land in the save folder only when the user clicks **Save** on the preview card (or ⌘S in the inline editor, or Save in History). The Settings caption states this (SettingsWindowController.swift:87).
@@ -296,7 +296,7 @@ White borderless panel over the captured rect (or entire display), click-through
 Shutter sound (if "Play a sound", default on) at: every image capture (`finishImage`), and when a recording stops successfully (ScreenCapturer.swift:439, 603). Never on OCR, color pick, cancel.
 
 ### 4.6 Capture Text (OCR) (ScreenCapturer.swift:208-243)
-Selection overlay with tool title **"Capture Text"**, icon `text.viewfinder`, confirm **"Read Text"** (always uses the adjust step, never inline). OCR on the crop. If no text: nothing visible happens. Else: clipboard = recognized text (always, regardless of the clipboard setting), history entry `<n> chars`, and the **Text Recognition** window opens (section 9).
+Selection overlay with tool title **"Capture Text"**, icon `text.viewfinder`, confirm **"Read Text"** (always uses the adjust step, never inline). OCR on the crop. If no text: nothing visible happens. Else: clipboard = recognized text (only with "Copy to clipboard automatically" on), history entry `<n> chars`, and the **Text Recognition** window opens (section 9).
 
 ### 4.7 Capture Scrolling Area / Record Area
 See section 9.
@@ -414,6 +414,7 @@ Tools pill: `Select | Rectangle Ellipse Line Arrow | Highlight Blur Pen | Text C
 | Cmd+Z / Cmd+Shift+Z | undo / redo annotations (text undo while typing) |
 | Cmd+= or Cmd++ / Cmd+- / Cmd+0 | zoom in / out / fit |
 | Cmd+V | paste image |
+| Cmd+C | copy the image, like the Copy button (text copy while typing) |
 | Return | **Done** (default button) |
 | Esc | chain below |
 
@@ -427,7 +428,7 @@ Tools pill: `Select | Rectangle Ellipse Line Arrow | Highlight Blur Pen | Text C
 Bottom bar: `[-] [NN%] [+]` on white 8% pill radius 5; % label 11 pt mono, click = fit (tooltip "Fit to window (⌘0)"). 100% = fit. In ×1.25 / ÷1.25, clamped 25%-1600%. Pinch also zooms.
 
 ### 6.10 Output buttons (window editor)
-- **Done** (prominent, Return): copy flattened image to clipboard (image only, no file), then close (EditorView.swift:1663-1668).
+- **Done** (prominent, Return): copy flattened image to clipboard (image only, no file) unless the clipboard still holds this exact edit, then close (EditorView.swift:1663-1668).
 - **Copy** (bottom-right, `doc.on.doc`): copy image only; status "Copied"; marks clean (EditorView.swift:1610-1619).
 - **Share** (`square.and.arrow.up`): system share picker with the flattened image (EditorView.swift:1640-1661).
 - **Save as…**: standard save dialog with a "Format:" popup: **PNG, JPEG, TIFF, BMP, GIF** (static) or **GIF (animated), PNG (first frame), JPEG (first frame)** when animated stickers exist. Default filename = source file's base name (e.g. `SlopShot 2026-10-06 at 14.03.27.png`) or `SlopShot edited`; the extension follows the format. JPEG quality 0.9. Overwrite confirmation is the OS dialog's. Status `Saved <file> (<size>)` or "Save failed"/"Export failed" (EditorView.swift:1670-1707, 1793-1867). Note: Save as… does **not** use the configured save folder or image format.
@@ -466,7 +467,7 @@ Window 640×400 (fixed), title **"Settings"**, closable only, centered, app acti
 - Section **"Selection"**: Toggle **"Snap to window & item edges"**, default **on**. Caption: "Hover to outline the window or item under the cursor, then click to grab it. Hold ⌥ while dragging for a free selection."
 - Section **"After capture"**:
   - **"Annotate right after selecting an area"**, default **on** (tooltip "Drawing tools appear on the selection; ⌘C copies, ⌘S saves, esc cancels.")
-  - **"Also copy to clipboard"**, default **on**
+  - **"Copy to clipboard automatically"**, default **off**
   - **"Play a sound"**, default **on**
   - **"Show preview thumbnail"**, default **on**
   - Popup **"Preview position"**: "Bottom left" (default) / "Bottom right"; disabled when thumbnail is off. Caption: "Right-handed? Put the preview on the right, closer to where your mouse already is."
@@ -493,7 +494,7 @@ App icon 84×84, "SlopShot" (title2 bold), "Version X.Y.Z" caption, "A CleanShot
 | Key | Default |
 |---|---|
 | save.folder | ~/Desktop |
-| save.copy | true |
+| save.copy | false |
 | save.thumb | true |
 | save.format | png |
 | select.snap | true |
@@ -520,6 +521,6 @@ There is no standalone pinned-screenshot window. "Pin" exists only on the previe
 ## 9. Lower-priority features (entry points + core behavior)
 
 - **History** - menu "Capture History…". Window 420×520 (min 360×320) titled "Capture History"; header "Recent captures" with Settings and "Clear all" buttons; search field "Search text inside captures…"; rows show thumbnail, `<subtitle> · <relative time>`; per-row Copy, Save as… (copies file into save folder without asking), Edit (image -> editor), Play (video), Open & translate (text -> OCR window), Delete. Empty states "No captures yet" / `No captures match “<q>”`. Max 100 items, stored in Application Support/SlopShot/history.json + Thumbnails/. Images are OCR-indexed in the background when the setting is on (HistoryWindowController.swift; CaptureHistory.swift:60-150; ScreenCapturer.swift:690-743).
-- **OCR window** - after Capture Text. 960×620 (min 760×440), title "Text Recognition" or "Text & QR Recognition"; image vs. editable text; QR codes listed with Copy (http(s) links openable); "<n> characters · <m> words"; "Copy text" -> "Copied"; Original/translated toggle, target-language menu, "Translate" (OCRWindowController.swift; TranslationService.swift).
+- **OCR window** - after Capture Text. 960×620 (min 760×440), title "Text Recognition" or "Text & QR Recognition"; image vs. editable text; QR codes listed with Copy (http(s) links openable); "<n> characters · <m> words"; "Copy text" -> "Copied"; Cmd+C with nothing selected copies the whole text; Original/translated toggle, target-language menu, "Translate" (OCRWindowController.swift; TranslationService.swift).
 - **Scrolling capture** - selection overlay ("Scrolling Capture", confirm "Start Scrolling Capture", adjust step). Then dim + focus border around the rect and a 470×44 bar 12 pt below (or above) the rect: status text (130 pt, e.g. "Scroll through the area…", "Captured <n> px"), "Auto-scroll" toggle button, "Cancel" (Esc) and "Done" (Return). Frames captured ~5 fps and stitched; "Please slow down" pill if scrolling too fast; "Building image…" while finishing. Result goes through the normal post-capture flow (no flash), subtitle `W×Hpx (scrolling)` (ScreenCapturer.swift:291-332; ScrollCaptureController.swift).
 - **Record Area** - selection overlay ("Record Area", confirm "Start Recording", adjust step); hotkey again or menu "Stop Recording" stops. 60 fps H.264 .mov in temp dir, optional system audio/mic. Dim + focus border, click-ripple effects, and a recording bar below the rect: Stop & save, timer `m:ss`, Pause/Resume, Restart, "Discard (don't save)", mic mute (if mic on), drag handle. On stop: sound, clipboard = .mov file (if setting), history (duration `m:ss`), video preview card (4.4). In-app player and video editor (trim/zoom/export) available from the card (ScreenCapturer.swift:337-507; RecordingBarController.swift; ScreenRecorder.swift).

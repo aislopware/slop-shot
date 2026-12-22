@@ -288,6 +288,7 @@ impl Editor {
             "=" | "+" if command => self.zoom_in(cx),
             "-" | "_" if command => self.zoom_out(cx),
             "0" if command => self.zoom_fit(cx),
+            "c" if command && !k.modifiers.shift && !self.board.read(cx).is_editing_text() => self.copy(window, cx),
             _ => {}
         }
     }
@@ -370,7 +371,7 @@ impl Editor {
             .child(div().flex_1().text_size(px(12.)).text_color(Theme::get().text_faint).child(self.board.read(cx).status_line()))
             .child(zoom)
             .child(icon_button("share", icons::SHARE, "Share", Self::share))
-            .child(icon_button("copy", icons::COPY, "Copy", Self::copy))
+            .child(icon_button("copy", icons::COPY, "Copy (Ctrl+C)", Self::copy))
     }
 }
 

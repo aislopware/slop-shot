@@ -162,6 +162,10 @@ impl PreviewSide {
 pub struct Settings {
     pub save_folder: PathBuf,
     pub image_format: ImageFormat,
+    /// Off by default: a capture goes to the clipboard when the user copies it. Stored
+    /// under a new key because every older settings file holds `copy_to_clipboard: true`,
+    /// the default back then, whether or not the user chose it.
+    #[serde(rename = "auto_copy")]
     pub copy_to_clipboard: bool,
     pub show_thumbnail: bool,
     pub preview_side: PreviewSide,
@@ -197,7 +201,7 @@ impl Default for Settings {
         Self {
             save_folder: xdg_user_dir("XDG_DESKTOP_DIR", "Desktop"),
             image_format: ImageFormat::Png,
-            copy_to_clipboard: true,
+            copy_to_clipboard: false,
             show_thumbnail: true,
             preview_side: PreviewSide::Left,
             snap: true,

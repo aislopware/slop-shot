@@ -324,7 +324,7 @@ impl Prefs {
                         s.edit_after_select,
                         |s, v| s.edit_after_select = v,
                     ))
-                    .child(toggle_row(false, "copy", "Also copy to clipboard", None, s.copy_to_clipboard, |s, v| s.copy_to_clipboard = v))
+                    .child(toggle_row(false, "copy", "Copy to clipboard automatically", None, s.copy_to_clipboard, |s, v| s.copy_to_clipboard = v))
                     .child(toggle_row(false, "sound", "Play a sound", None, s.play_sound, |s, v| s.play_sound = v))
                     .child(toggle_row(false, "thumb", "Show preview thumbnail", None, s.show_thumbnail, |s, v| s.show_thumbnail = v))
                     .child(

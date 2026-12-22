@@ -277,6 +277,10 @@ def clipboard(mime):
     return out.stdout if out.returncode == 0 else None
 
 
+def clipboard_text():
+    return (clipboard("text/plain;charset=utf-8") or clipboard("text/plain") or b"").decode()
+
+
 def clipboard_types():
     out = subprocess.run(["wl-paste", "--list-types"], capture_output=True, text=True, timeout=10)
     return out.stdout.split()
@@ -526,7 +530,7 @@ def run(app, inp):
     time.sleep(0.5)
     r, g, b = reference[300, 640, :3]
     want = f"#{r:02x}{g:02x}{b:02x}"
-    got = (clipboard("text/plain;charset=utf-8") or clipboard("text/plain") or b"").decode()
+    got = clipboard_text()
     check(got == want, f"colour picker copied {want} in the lowercase hex format (got {got!r})")
     check(settings().get("color_format") == "hexLower", f"the format choice persists ({settings().get('color_format')})")
     check(not overlay_left("10-after-pick"), "the overlay closes after picking a colour")
@@ -540,11 +544,29 @@ def run(app, inp):
         check(full.shape[:2] == (800, 1280), f"fullscreen capture is 1280x800 ({full.shape[1]}x{full.shape[0]})")
     time.sleep(1)
     portal_screenshot("11-fullscreen-card")
+    got = clipboard_text()
+    check(got == want, f"a capture leaves the clipboard alone by default (still {got!r})")
 
-    # ── Adjust step: inline editing off ──
+    # ── Settings from before 0.12.3 hold the old default; it doesn't switch copying back on ──
+    app.stop()
+    data = settings()
+    data.pop("auto_copy", None)
+    data["copy_to_clipboard"] = True
+    SETTINGS.write_text(json.dumps(data))
+    app = App()
+    time.sleep(2)
+    temp_before = files(TEMP_DIR)
+    slopshot("full")
+    check(wait_new_file(TEMP_DIR, temp_before) is not None, "a capture with older settings makes a temp file")
+    time.sleep(1.5)
+    types = clipboard_types()
+    check("image/png" not in types, f"older settings don't bring automatic copying back ({types})")
+
+    # ── Adjust step: inline editing off, automatic copying on ──
     app.stop()
     data = settings()
     data["edit_after_select"] = False
+    data["auto_copy"] = True
     SETTINGS.write_text(json.dumps(data))
     app = App()
     time.sleep(2)
@@ -599,12 +621,24 @@ def run(app, inp):
         inp.drag(cx_ - 150, cy_ + 100, cx_ + 150, cy_ - 100)
         time.sleep(0.3)
         portal_screenshot("17-editor-arrow")
+        inp.keys("ctrl", "c")
+        time.sleep(1)
+        types, pasted = clipboard_image("17-editor-ctrl-c.png")
+        if check(pasted is not None and pasted.shape[:2] == (300, 400), f"Ctrl+C in the editor copies the image ({types})"):
+            mid = red_near(pasted, 200, 150)
+            check(is_red(mid), f"the Ctrl+C copy has the red arrow ({mid})")
+        # A second arrow, so what Done copies differs from the Ctrl+C copy.
+        inp.drag(cx_ - 150, cy_ - 100, cx_ + 150, cy_ + 100)
+        time.sleep(0.3)
         inp.keys("return")
         time.sleep(1.5)
         types, pasted = clipboard_image("18-editor-clipboard.png")
         if check(pasted is not None and pasted.shape[:2] == (300, 400), "Done copies the edited image at full size"):
             mid = red_near(pasted, 200, 150)
             check(is_red(mid), f"the edited copy has the red arrow ({mid})")
+            scale = (x1 - x0 + 1) / 400
+            second = red_near(pasted, round(200 - 75 / scale), round(150 - 50 / scale))
+            check(is_red(second), f"and the arrow drawn after Ctrl+C ({second})")
 
     # ── Settings window ──
     slopshot("settings")
@@ -656,6 +690,12 @@ def history_items():
 
 
 def record(app, inp):
+    app = set_auto_copy(app, True)
+    record_area(inp)
+    return app
+
+
+def record_area(inp):
     reference = portal_screenshot("30-record-reference")
     before = set(glob.glob(str(TEMP_DIR / "*.mp4")))
     if not select_area(inp, "record"):
@@ -748,13 +788,51 @@ def ocr_text(image_path):
     return " ".join(out.stdout.split())
 
 
+def set_auto_copy(app, on):
+    app.stop()
+    data = settings()
+    data["auto_copy"] = on
+    SETTINGS.write_text(json.dumps(data))
+    app = App()
+    time.sleep(2)
+    return app
+
+
 def capture_text(app, inp):
+    # Automatic copying off: the text is copied by Ctrl+C in the window, not before.
+    app = set_auto_copy(app, False)
+    subprocess.run(["wl-copy", "before"], check=True, timeout=10)
+    if not select_area(inp, "text", (380, 490, 760, 590)):
+        return app
+    inp.click(720, 614)
+    time.sleep(3)
+    portal_screenshot("48-ocr-no-copy")
+    check(clipboard_text() == "before", f"reading text leaves the clipboard alone by default ({clipboard_text()!r})")
+    inp.click(640, 685)  # the footer, so the window has focus but not its text box
+    time.sleep(0.5)
+    inp.keys("ctrl", "c")
+    check(wait_for(lambda: "SlopShot E2E" in clipboard_text(), 5) is not None,
+          f"Ctrl+C in the text window copies all of it ({clipboard_text()!r})")
+    subprocess.run(["wl-copy", "before"], check=True, timeout=10)
+    inp.click(640, 400)  # the text box, nothing selected
+    time.sleep(0.5)
+    inp.keys("ctrl", "c")
+    check(wait_for(lambda: "SlopShot E2E" in clipboard_text(), 5) is not None,
+          f"Ctrl+C in the text box with nothing selected copies all of it ({clipboard_text()!r})")
+    portal_screenshot("48-ocr-ctrl-c")
+
+    app = set_auto_copy(app, True)
+    capture_text_auto(inp)
+    return app
+
+
+def capture_text_auto(inp):
     # The wallpaper's white "SlopShot E2E" sits around (420..700, 515..570).
     if not select_area(inp, "text", (380, 490, 760, 590)):
         return
     portal_screenshot("49-text-selection")
     inp.click(720, 614)  # Read Text, right-aligned under the area
-    text = lambda: (clipboard("text/plain;charset=utf-8") or clipboard("text/plain") or b"").decode()
+    text = clipboard_text
     time.sleep(3)
     portal_screenshot("50-ocr-window")
     check("SlopShot E2E" in ocr_text(EVIDENCE / "50-ocr-window.png"), "the Text Recognition window shows the text")

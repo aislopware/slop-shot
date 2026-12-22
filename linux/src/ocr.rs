@@ -10,10 +10,11 @@ use gpui::{
     AnyWindowHandle, App, AppContext as _, Context, Entity, FocusHandle, Global, KeyDownEvent, ObjectFit, Window,
     div, img, prelude::*, px,
 };
-use gpui_base::input::{InputEvent, Textarea, TextareaState};
+use gpui_base::input::{Copy, InputEvent, Textarea, TextareaState};
 use image::RgbaImage;
 
 use crate::icons::{self, icon};
+use crate::settings::Settings;
 use crate::theme::{self, Theme};
 use crate::widgets::{self, ActionTone};
 use crate::{alert, card, chrome, history, motion, output, preview};
@@ -165,7 +166,8 @@ pub fn scan(image: &RgbaImage) -> Scan {
     Scan { text: recognize(image), qr_codes: qr_codes(image) }
 }
 
-/// Capture Text: reads the crop, copies the text and shows the result window.
+/// Capture Text: reads the crop and shows the result window; the text is copied right
+/// away only with the automatic copy setting on.
 pub fn capture_text(crop: RgbaImage, cx: &mut App) {
     let crop = Arc::new(crop);
     let task = cx.background_spawn({
@@ -181,7 +183,8 @@ pub fn capture_text(crop: RgbaImage, cx: &mut App) {
             }
             let text = result.copy_text();
             history::add_text(&text, cx);
-            open(result, Some(crop), true, cx);
+            let copy = Settings::get(cx).copy_to_clipboard;
+            open(result, Some(crop), copy, cx);
         });
     })
     .detach();
@@ -257,11 +260,28 @@ impl OcrView {
         .detach();
     }
 
+    /// The whole text; a capture of only QR codes copies their payloads.
+    fn copy_all(&mut self, cx: &mut Context<Self>) {
+        let text = self.text.read(cx).value().to_string();
+        let s = if text.trim().is_empty() { self.qr_codes.join("\n") } else { text };
+        if !s.is_empty() {
+            self.copy(s, cx);
+        }
+    }
+
     fn key_down(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let k = &e.keystroke;
-        if k.modifiers.control && k.modifiers.shift && k.key == "c" {
-            let s = self.text.read(cx).value().to_string();
-            self.copy(s, cx);
+        if k.modifiers.control && k.key == "c" {
+            self.copy_all(cx);
+        }
+    }
+
+    /// Ctrl+C in the text box with nothing selected copies everything; the box itself
+    /// would put an empty string on the clipboard.
+    fn copy_action(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
+        if self.text.read(cx).selected_range().is_empty() {
+            cx.stop_propagation();
+            self.copy_all(cx);
         }
     }
 
@@ -388,6 +408,7 @@ impl Render for OcrView {
         let content = div()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_down))
+            .capture_action(cx.listener(Self::copy_action))
             .size_full()
             .flex()
             .flex_col()

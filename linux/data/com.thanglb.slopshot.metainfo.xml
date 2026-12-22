@@ -8,8 +8,8 @@
   <description>
     <p>
       SlopShot lives in the tray and captures an area, the whole screen or a single pixel's
-      colour from a frozen copy of the screen. Captures go to the clipboard, are saved to a
-      folder and open in an editor with shapes, arrows, text, numbered steps, highlighter,
+      colour from a frozen copy of the screen. Captures can be copied, saved to a folder
+      and opened in an editor with shapes, arrows, text, numbered steps, highlighter,
       blur and censor boxes.
     </p>
   </description>
