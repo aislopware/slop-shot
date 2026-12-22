@@ -666,10 +666,13 @@ def run(app, inp):
     edit_last_and_copy()
     subprocess.run(["wl-copy", "other"], check=True, timeout=10)
     time.sleep(0.5)
+    check("image/png" not in clipboard_types(), f"another app takes the clipboard ({clipboard_types()})")
+    before = copies()
     inp.click(640, 755)
     inp.keys("return")
     time.sleep(1)
-    check("image/png" in clipboard_types(), f"Done copies again once another app took the clipboard ({clipboard_types()})")
+    check(copies() == before + 1, f"Done copies again once another app took the clipboard ({copies() - before})")
+    check("image/png" in clipboard_types(), f"and the image is back on it ({clipboard_types()})")
 
     # ── Settings window ──
     slopshot("settings")

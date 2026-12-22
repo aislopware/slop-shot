@@ -151,7 +151,8 @@ impl Editor {
             return;
         }
         if self.animated(cx) {
-            let path = output::temp_dir().join(format!("{}.gif", self.base_name()));
+            // Its own file: the clipboard may link to the one Copy wrote.
+            let path = output::unique_path(&output::temp_dir(), &self.base_name(), "gif");
             self.board.update(cx, |b, cx| {
                 b.build_gif(window, cx, move |b, result, cx| {
                     match result.and_then(|(gif, _)| Ok(output::write_file(&gif, &path).map(|_| gif.len())?)) {
