@@ -225,6 +225,25 @@ impl Annotation {
         Self { id, tool, color, width, points, text: String::new(), number: 0, layer: None }
     }
 
+    /// Draws exactly what `other` draws.
+    pub fn same_as(&self, other: &Self) -> bool {
+        let layer = match (&self.layer, &other.layer) {
+            (None, None) => true,
+            (Some(a), Some(b)) => {
+                Arc::ptr_eq(&a.image, &b.image) && (a.flip_h, a.flip_v, a.rotation) == (b.flip_h, b.flip_v, b.rotation)
+            }
+            _ => false,
+        };
+        layer
+            && self.id == other.id
+            && self.tool == other.tool
+            && self.color.0 == other.color.0
+            && self.width == other.width
+            && self.points == other.points
+            && self.text == other.text
+            && self.number == other.number
+    }
+
     pub fn start(&self) -> Pt {
         self.points[0]
     }

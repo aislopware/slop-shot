@@ -544,23 +544,31 @@ def run(app, inp):
         check(full.shape[:2] == (800, 1280), f"fullscreen capture is 1280x800 ({full.shape[1]}x{full.shape[0]})")
     time.sleep(1)
     portal_screenshot("11-fullscreen-card")
-    got = clipboard_text()
-    check(got == want, f"a capture leaves the clipboard alone by default (still {got!r})")
 
-    # ── Settings from before 0.12.3 hold the old default; it doesn't switch copying back on ──
+    # ── Nothing is copied unless asked, not even with settings from before 0.12.3, which hold
+    # the old default. Return in the adjust step captures from a focused overlay: a capture
+    # without one (fullscreen) couldn't set the Wayland clipboard in the first place. The
+    # adjust step below is the same capture with copying on. ──
     app.stop()
     data = settings()
-    data.pop("auto_copy", None)
+    check(data.pop("auto_copy", None) is False, "automatic copying is off by default")
     data["copy_to_clipboard"] = True
+    data["edit_after_select"] = False
     SETTINGS.write_text(json.dumps(data))
     app = App()
     time.sleep(2)
+    subprocess.run(["wl-copy", "before"], check=True, timeout=10)
+    opened = overlays_opened()
+    slopshot("area")
+    check(wait_overlay_opened(opened), "the overlay opens with older settings")
+    inp.drag(100, 100, 500, 400)
+    time.sleep(0.5)
     temp_before = files(TEMP_DIR)
-    slopshot("full")
-    check(wait_new_file(TEMP_DIR, temp_before) is not None, "a capture with older settings makes a temp file")
+    inp.keys("return")
+    check(wait_new_file(TEMP_DIR, temp_before) is not None, "Return in the adjust step captures")
     time.sleep(1.5)
-    types = clipboard_types()
-    check("image/png" not in types, f"older settings don't bring automatic copying back ({types})")
+    got = clipboard_text()
+    check(got == "before", f"a capture leaves the clipboard alone (still {got!r})")
 
     # ── Adjust step: inline editing off, automatic copying on ──
     app.stop()
@@ -639,6 +647,29 @@ def run(app, inp):
             scale = (x1 - x0 + 1) / 400
             second = red_near(pasted, round(200 - 75 / scale), round(150 - 50 / scale))
             check(is_red(second), f"and the arrow drawn after Ctrl+C ({second})")
+
+    # ── Done after Ctrl+C: nothing new to copy, unless something else was copied since ──
+    def edit_last_and_copy():
+        slopshot("edit-last")
+        time.sleep(1.5)
+        inp.click(640, 755)  # the bottom bar, for keyboard focus
+        inp.keys("ctrl", "c")
+        time.sleep(1)
+
+    copies = lambda: (EVIDENCE / "app.log").read_text().count("clipboard image set")
+    before = copies()
+    edit_last_and_copy()
+    check(copies() == before + 1, f"Ctrl+C copies once ({copies() - before})")
+    inp.keys("return")
+    time.sleep(1)
+    check(copies() == before + 1, f"Done right after it doesn't copy again ({copies() - before})")
+    edit_last_and_copy()
+    subprocess.run(["wl-copy", "other"], check=True, timeout=10)
+    time.sleep(0.5)
+    inp.click(640, 755)
+    inp.keys("return")
+    time.sleep(1)
+    check("image/png" in clipboard_types(), f"Done copies again once another app took the clipboard ({clipboard_types()})")
 
     # ── Settings window ──
     slopshot("settings")
@@ -807,8 +838,10 @@ def capture_text(app, inp):
     inp.click(720, 614)
     time.sleep(3)
     portal_screenshot("48-ocr-no-copy")
+    inp.click(640, 685)  # the footer: a pending copy would happen as the window gets focus
+    time.sleep(1)
     check(clipboard_text() == "before", f"reading text leaves the clipboard alone by default ({clipboard_text()!r})")
-    inp.click(640, 685)  # the footer, so the window has focus but not its text box
+    inp.click(640, 685)
     time.sleep(0.5)
     inp.keys("ctrl", "c")
     check(wait_for(lambda: "SlopShot E2E" in clipboard_text(), 5) is not None,

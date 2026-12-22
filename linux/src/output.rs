@@ -41,15 +41,43 @@ fn encoded_item(format: gpui::ImageFormat, bytes: Vec<u8>, file: Option<&Path>) 
 /// Wayland only lets the client with keyboard focus set the clipboard, so call this
 /// while one of our windows is focused (the overlay, or the editor).
 pub fn copy_image(image: &RgbaImage, file: Option<&Path>, cx: &mut App) {
+    copy_image_id(image, file, cx);
+}
+
+/// `copy_image`, returning what `clipboard_image_id` says while that image is still there.
+pub fn copy_image_id(image: &RgbaImage, file: Option<&Path>, cx: &mut App) -> Option<u64> {
     match encode_png(image) {
-        Ok(png) => cx.write_to_clipboard(clipboard_item(png, file)),
-        Err(err) => log::error!("encoding clipboard image: {err}"),
+        Ok(png) => put_image(clipboard_item(png, file), cx),
+        Err(err) => {
+            log::error!("encoding clipboard image: {err}");
+            None
+        }
     }
 }
 
 /// An animated GIF as data and as its file, with no still fallback to lose it to.
-pub fn copy_gif(gif: Vec<u8>, file: &Path, cx: &mut App) {
-    cx.write_to_clipboard(encoded_item(gpui::ImageFormat::Gif, gif, Some(file)));
+/// Returns its id, like `copy_image_id`.
+pub fn copy_gif(gif: Vec<u8>, file: &Path, cx: &mut App) -> Option<u64> {
+    put_image(encoded_item(gpui::ImageFormat::Gif, gif, Some(file)), cx)
+}
+
+fn put_image(item: ClipboardItem, cx: &mut App) -> Option<u64> {
+    let id = image_id(&item);
+    cx.write_to_clipboard(item);
+    log::debug!("clipboard image set");
+    id
+}
+
+/// The id of the image on the clipboard, whoever put it there.
+pub fn clipboard_image_id(cx: &App) -> Option<u64> {
+    image_id(&cx.read_from_clipboard()?)
+}
+
+fn image_id(item: &ClipboardItem) -> Option<u64> {
+    item.entries.iter().find_map(|entry| match entry {
+        ClipboardEntry::Image(image) => Some(image.id),
+        _ => None,
+    })
 }
 
 pub fn copy_text(text: String, cx: &mut App) {

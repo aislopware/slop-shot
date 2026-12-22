@@ -60,7 +60,7 @@ section = "graphics"
 priority = "optional"
 extended-description = """\
 SlopShot lives in the tray and captures an area, the whole screen or a pixel's colour \
-through xdg-desktop-portal, copies it, saves it and opens it in an annotation editor."""
+through xdg-desktop-portal, ready to copy, save or open in an annotation editor."""
 depends = "$auto, libvulkan1 | libegl1, xdg-desktop-portal, xdg-desktop-portal-gnome | xdg-desktop-portal-kde | xdg-desktop-portal-wlr | xdg-desktop-portal-gtk, pipewire, gstreamer1.0-pipewire, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-ugly, gstreamer1.0-libav, gstreamer1.0-pulseaudio, tesseract-ocr, tesseract-ocr-eng"
 # The tray icon needs a StatusNotifier host; stock GNOME only has one through this extension.
 recommends = "gnome-shell-extension-appindicator"

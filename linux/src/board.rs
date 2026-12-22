@@ -80,6 +80,13 @@ struct Redaction {
     generation: u32,
 }
 
+/// The edit last copied, and the id of the image that put on the clipboard.
+struct Copied {
+    image: Arc<RgbaImage>,
+    annotations: Vec<Annotation>,
+    clipboard: u64,
+}
+
 pub struct Board {
     pub image: Arc<RgbaImage>,
     base: Arc<RenderImage>,
@@ -105,6 +112,7 @@ pub struct Board {
     pub esc_armed: bool,
     /// Has annotations nobody copied or saved yet.
     pub dirty: bool,
+    copied: Option<Copied>,
     pub popover: Option<Pop>,
     popover_closed: Option<(Pop, Instant)>,
     view: Rc<Cell<View>>,
@@ -141,6 +149,7 @@ impl Board {
             status: SharedString::default(),
             esc_armed: false,
             dirty: false,
+            copied: None,
             popover: None,
             popover_closed: None,
             view: Rc::new(Cell::new(View::default())),
@@ -340,6 +349,31 @@ impl Board {
 
     pub fn mark_clean(&mut self) {
         self.dirty = false;
+    }
+
+    /// Copies the flattened image. A board with moving layers uses `copy_gif`.
+    pub fn copy_still(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let image = self.flattened(window, cx);
+        let clipboard = output::copy_image_id(&image, None, cx);
+        self.remember_copy(self.image.clone(), self.annotations.clone(), clipboard);
+        self.status = "Copied".into();
+        self.mark_clean();
+        cx.notify();
+    }
+
+    fn remember_copy(&mut self, image: Arc<RgbaImage>, annotations: Vec<Annotation>, clipboard: Option<u64>) {
+        self.copied = clipboard.map(|clipboard| Copied { image, annotations, clipboard });
+    }
+
+    /// The clipboard still holds this exact edit, so Done needn't copy it again.
+    pub fn is_on_clipboard(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.end_editing(window, cx);
+        self.copied.as_ref().is_some_and(|c| {
+            Arc::ptr_eq(&c.image, &self.image)
+                && c.annotations.len() == self.annotations.len()
+                && c.annotations.iter().zip(&self.annotations).all(|(a, b)| a.same_as(b))
+                && output::clipboard_image_id(cx) == Some(c.clipboard)
+        })
     }
 
     // ── Flip and rotate: the selected image layer, else the base image ────────
@@ -651,6 +685,8 @@ impl Board {
     /// offered a still bitmap takes it and the animation is lost. `then` runs after.
     pub fn copy_gif(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>, then: impl FnOnce(&mut App) + 'static) {
         let path = output::temp_dir().join(format!("{name}.gif"));
+        self.end_editing(window, cx);
+        let (image, annotations) = (self.image.clone(), self.annotations.clone());
         self.build_gif(window, cx, move |b, result, cx| {
             let written = result.and_then(|(gif, frames)| {
                 output::write_file(&gif, &path)?;
@@ -659,7 +695,8 @@ impl Board {
             match written {
                 Ok((gif, frames)) => {
                     let size = output::byte_size(gif.len() as u64);
-                    output::copy_gif(gif, &path, cx);
+                    let clipboard = output::copy_gif(gif, &path, cx);
+                    b.remember_copy(image, annotations, clipboard);
                     b.status = format!("Copied GIF — {frames} frames, {size}").into();
                     b.dirty = false;
                     cx.defer(then);

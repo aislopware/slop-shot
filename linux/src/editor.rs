@@ -125,17 +125,15 @@ impl Editor {
             self.board.update(cx, |b, cx| b.copy_gif(&name, window, cx, |_| {}));
             return;
         }
-        let image = self.flattened(window, cx);
-        output::copy_image(&image, None, cx);
-        self.board.update(cx, |b, cx| {
-            b.status = "Copied".into();
-            b.mark_clean();
-            cx.notify();
-        });
+        self.board.update(cx, |b, cx| b.copy_still(window, cx));
     }
 
     fn done(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.board.read(cx).is_exporting() {
+            return;
+        }
+        if self.board.update(cx, |b, cx| b.is_on_clipboard(window, cx)) {
+            close_window(window, cx);
             return;
         }
         // The GIF takes seconds: close once it is on the clipboard, not before.
