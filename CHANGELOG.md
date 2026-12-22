@@ -4,6 +4,16 @@ Sinh từ commit log bằng [git-cliff](https://git-cliff.org). Mục nào nằm
 loại (type) của commit quyết định — tức quyết định lúc VIẾT commit, không phải lúc cắt
 release. Quy ước được `scripts/check-commit-msg.sh` chặn ngay ở hook commit-msg.
 
+## [0.12.3](https://github.com/aislopware/slop-shot/compare/v0.12.2...v0.12.3) — 2026-12-22
+
+### Bug fixes
+
+- Copy captures only when asked ([`0d1d37b`](https://github.com/aislopware/slop-shot/commit/0d1d37b884e0e7a8677de2a111e415ef43249bf5))
+- Copy captures only when asked ([`ac0eff5`](https://github.com/aislopware/slop-shot/commit/ac0eff50809ce85dc8d6298c036b8c1a66419a57))
+- Don't copy text the user deleted ([`fe1413e`](https://github.com/aislopware/slop-shot/commit/fe1413e36a8ac022b078ea27da25af2d98f4736d))
+- Don't copy the same edit twice on Done ([`7b29a69`](https://github.com/aislopware/slop-shot/commit/7b29a69691a3c7702d00f30ee36145d60f54340f))
+- Keep the copied GIF when the edit is shared ([`30cffd5`](https://github.com/aislopware/slop-shot/commit/30cffd51bbef321e697559ef3494dd13f40bed21))
+
 ## [0.12.2](https://github.com/aislopware/slop-shot/compare/v0.12.1...v0.12.2) — 2026-12-21
 
 ### Bug fixes
