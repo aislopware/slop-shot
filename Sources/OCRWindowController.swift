@@ -328,7 +328,8 @@ private struct OCRResultView: View {
                 return event
             }
             // Vùng chỉ có mã QR thì chép nội dung mã.
-            let all = isBlank ? result.copyText : shown
+            let blank = shown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let all = blank ? result.qrCodes.joined(separator: "\n") : shown
             guard !all.isEmpty else { return event }
             copy(all)
             return nil
