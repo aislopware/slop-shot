@@ -71,7 +71,7 @@ enum Tool: String, CaseIterable, Identifiable {
     }
 }
 
-struct Annotation: Identifiable {
+struct Annotation: Identifiable, Equatable {
     let id = UUID()
     var tool: Tool
     var color: Color
@@ -86,6 +86,15 @@ struct Annotation: Identifiable {
     var rotation: Int = 0       // số lần xoay 90° theo chiều kim đồng hồ (0...3)
 
     var isAnimated: Bool { seq?.isAnimated == true }
+
+    static func == (lhs: Annotation, rhs: Annotation) -> Bool {
+        lhs.id == rhs.id && lhs.tool == rhs.tool && lhs.color == rhs.color &&
+        lhs.lineWidth == rhs.lineWidth && lhs.points == rhs.points &&
+        lhs.text == rhs.text && lhs.number == rhs.number &&
+        lhs.flipH == rhs.flipH && lhs.flipV == rhs.flipV && lhs.rotation == rhs.rotation &&
+        lhs.seq?.frames.count == rhs.seq?.frames.count &&
+        lhs.seq?.frames.first === rhs.seq?.frames.first
+    }
 }
 
 /// Cú kéo chuột đang làm gì.
@@ -171,6 +180,13 @@ struct EditorView: View {
     @State private var redactedMatches: [SensitiveMatch] = []
     // ⎋ lần đầu khi còn nét vẽ chỉ "lên cò" — lần hai mới đóng thật.
     @State private var escArmed = false
+    /// Ghi nhớ trạng thái vừa copy để bấm Done ngay sau Copy/⌘C không copy lặp lại lần 2.
+    private struct CopyState {
+        let image: NSImage
+        let annotations: [Annotation]
+        let changeCount: Int
+    }
+    @State private var lastCopied: CopyState?
     @FocusState private var textFocused: Bool
 
     init(image: NSImage, sourceURL: URL?, backdrop: NSImage? = nil, onClose: (() -> Void)? = nil,
@@ -386,6 +402,15 @@ struct EditorView: View {
             }
             guard event.modifierFlags.contains(.command) else { return event }
             let key = event.charactersIgnoringModifiers?.lowercased()
+            // ⌘C trong cửa sổ editor: không gõ chữ thì copy ảnh. Monitor nghe phím của
+            // MỌI cửa sổ trong app, nên phải chắc phím bấm ở chính cửa sổ editor.
+            if inline == nil, key == "c", event.window?.contentView is NSHostingView<EditorView>,
+               event.modifierFlags.intersection([.option, .control, .shift]).isEmpty,
+               editingID == nil, !exporting,
+               !(event.window?.firstResponder is NSText) {
+                copyToClipboard()
+                return nil
+            }
             // ⌘V: đang gõ chữ → để hệ thống paste VĂN BẢN; ngược lại thử dán ẢNH.
             if key == "v" {
                 if editingID != nil { return event }
@@ -1650,6 +1675,7 @@ struct EditorView: View {
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.writeObjects([img])
+        lastCopied = CopyState(image: image, annotations: annotations, changeCount: pb.changeCount)
         status = "Copied"
         onDirtyChange?(false)
     }
@@ -1659,6 +1685,7 @@ struct EditorView: View {
     private func copyAnimated(then finish: (() -> Void)? = nil) {
         guard !exporting else { return }
         exporting = true
+        let snapImage = image, snapAnns = annotations
         Task { @MainActor in
             defer { exporting = false }
             guard let data = await renderGIF() else { status = "GIF export failed"; return }
@@ -1668,6 +1695,7 @@ struct EditorView: View {
             let pb = NSPasteboard.general
             pb.clearContents()
             pb.writeObjects([item])
+            lastCopied = CopyState(image: snapImage, annotations: snapAnns, changeCount: pb.changeCount)
             status = "Copied GIF — \(gifTimeline().count) frames, \(sizeText(data.count))"
             finish?()
         }
@@ -1698,6 +1726,15 @@ struct EditorView: View {
 
     private func done() {
         haptic()
+        // Đã copy đúng bản hiện tại rồi (qua Copy / ⌘C) thì chỉ đóng cửa sổ,
+        // không ghi đè clipboard thêm một lần nữa.
+        if let last = lastCopied,
+           last.image === image,
+           last.annotations == annotations,
+           last.changeCount == NSPasteboard.general.changeCount {
+            onClose?()
+            return
+        }
         // Dựng GIF mất vài giây → đóng cửa sổ SAU khi copy xong, không thì
         // editor biến mất mà clipboard vẫn rỗng.
         if hasAnimation { copyAnimated { onClose?() } } else { copyToClipboard(); onClose?() }

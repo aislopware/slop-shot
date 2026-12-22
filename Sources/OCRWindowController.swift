@@ -8,12 +8,15 @@ import Translation
 // ─────────────────────────────────────────────────────────────────────────
 @MainActor
 final class OCRWindowController {
+    fileprivate final class WindowBox { weak var window: NSWindow? }
+
     private var window: NSWindow?
 
     func show(result: OCRResult, image: NSImage?) {
         dismiss()   // mỗi lần OCR mở 1 cửa sổ mới, khỏi chồng đống
 
-        let view = OCRResultView(result: result, image: image)
+        let box = WindowBox()
+        let view = OCRResultView(result: result, image: image, windowBox: box)
         let host = NSHostingController(rootView: view)
         // Panel non-activating: thành key window ngay cả khi macOS từ chối activate
         // app (mở ngay sau phím tắt). NSWindow thường thì nằm đó nhưng không key →
@@ -21,6 +24,7 @@ final class OCRWindowController {
         let win = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 960, height: 620),
                           styleMask: [.titled, .closable, .resizable, .nonactivatingPanel],
                           backing: .buffered, defer: false)
+        box.window = win
         win.hidesOnDeactivate = false
         win.title = result.qrCodes.isEmpty ? "Text Recognition" : "Text & QR Recognition"
         win.titlebarAppearsTransparent = true      // nối liền với thanh công cụ bên dưới
@@ -58,6 +62,7 @@ final class OCRWindowController {
 private struct OCRResultView: View {
     let result: OCRResult
     let image: NSImage?
+    let windowBox: OCRWindowController.WindowBox
 
     @State private var text: String            // chữ gốc (sửa tay được)
     @State private var translatedText = ""     // bản dịch (cũng sửa tay được)
@@ -68,10 +73,12 @@ private struct OCRResultView: View {
     @State private var busy = false
     @State private var error: String?
     @State private var copied = false
+    @State private var keyMonitor: Any?
 
-    init(result: OCRResult, image: NSImage?) {
+    init(result: OCRResult, image: NSImage?, windowBox: OCRWindowController.WindowBox) {
         self.result = result
         self.image = image
+        self.windowBox = windowBox
         _text = State(initialValue: result.text)
         _target = State(initialValue: TranslationService.suggestedTarget(for: result.text))
     }
@@ -94,6 +101,8 @@ private struct OCRResultView: View {
             footer
         }
         .frame(minWidth: 760, minHeight: 440)
+        .onAppear { installKeyMonitor() }
+        .onDisappear { removeKeyMonitor() }
         // Apple chỉ cấp TranslationSession qua modifier này; đổi config = chạy dịch.
         .translationTask(config) { session in
             do {
@@ -306,6 +315,28 @@ private struct OCRResultView: View {
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             copied = false
         }
+    }
+
+    private func installKeyMonitor() {
+        // ⌘C khi chưa bôi đen đoạn chữ nào → copy toàn bộ văn bản đang xem.
+        // Nếu đã bôi đen thì trả event để TextEditor tự copy đúng đoạn chọn.
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard let win = windowBox.window, event.window === win,
+                  event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+                  event.charactersIgnoringModifiers?.lowercased() == "c" else { return event }
+            if let tv = win.firstResponder as? NSTextView, tv.selectedRange().length > 0 {
+                return event
+            }
+            // Vùng chỉ có mã QR thì chép nội dung mã.
+            let all = isBlank ? result.copyText : shown
+            guard !all.isEmpty else { return event }
+            copy(all)
+            return nil
+        }
+    }
+
+    private func removeKeyMonitor() {
+        if let m = keyMonitor { NSEvent.removeMonitor(m); keyMonitor = nil }
     }
 
     private func wordCount(_ s: String) -> Int {

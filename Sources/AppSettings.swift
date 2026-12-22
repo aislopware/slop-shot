@@ -246,8 +246,10 @@ final class AppSettings: ObservableObject {
         let desktop = FileManager.default
             .urls(for: .desktopDirectory, in: .userDomainMask).first?.path ?? "~/Desktop"
         saveFolderPath  = d.string(forKey: K.folder) ?? desktop
+        // Mặc định không tự chép sau khi chụp: tránh bị chép 2 lần khi người
+        // dùng bấm ⌘C hoặc Copy theo thói quen.
+        copyToClipboard = (d.object(forKey: K.copy) as? Bool) ?? false
         // object(forKey:) == nil nghĩa là chưa từng set → mặc định bật.
-        copyToClipboard = (d.object(forKey: K.copy) as? Bool) ?? true
         showThumbnail   = (d.object(forKey: K.thumb) as? Bool) ?? true
         imageFormat     = ImageFormat(rawValue: d.string(forKey: K.format) ?? "png") ?? .png
         snapToEdges     = (d.object(forKey: K.snap) as? Bool) ?? true

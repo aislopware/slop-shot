@@ -207,7 +207,7 @@ final class ScreenCapturer: ObservableObject {
     }
 
     // ═══════════════════════════════════════════════════════════════════════
-    // OCR: kéo chọn vùng → đọc chữ trong vùng → copy thẳng text vào clipboard.
+    // OCR: kéo chọn vùng → đọc chữ trong vùng → mở cửa sổ kết quả (chỉ tự copy nếu bật cài đặt).
     // ═══════════════════════════════════════════════════════════════════════
     func captureText() async {
         guard beginSession() else { return }
@@ -229,9 +229,11 @@ final class ScreenCapturer: ObservableObject {
             guard !ocr.isEmpty else { lastStatus = "No text found in the selected area."; return }
 
             let copyText = ocr.copyText
-            let pb = NSPasteboard.general
-            pb.clearContents()
-            pb.setString(copyText, forType: .string)
+            if settings.copyToClipboard {
+                let pb = NSPasteboard.general
+                pb.clearContents()
+                pb.setString(copyText, forType: .string)
+            }
             let count = copyText.count
             history.add(kind: .text, fileURL: nil, text: copyText,
                         subtitle: "\(count) chars", image: nil)
@@ -240,7 +242,9 @@ final class ScreenCapturer: ObservableObject {
             let preview = NSImage(cgImage: cropped,
                                   size: NSSize(width: cropped.width, height: cropped.height))
             ocrWindow.show(result: ocr, image: preview)
-            lastStatus = "✅ Copied \(count) character\(count == 1 ? "" : "s") of text to clipboard."
+            lastStatus = settings.copyToClipboard
+                ? "✅ Copied \(count) character\(count == 1 ? "" : "s") of text to clipboard."
+                : "✅ Recognized \(count) character\(count == 1 ? "" : "s") of text."
         } catch {
             report(error)
         }
